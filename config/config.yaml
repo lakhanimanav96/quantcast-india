@@ -13,3 +13,9 @@ data:
 features:
   horizon: 5               # forecast the log-return over the next 5 trading days
   processed_dir: "data/processed"
+
+evaluation:
+  quantiles: [0.1, 0.5, 0.9]   # 10th / 50th / 90th percentile -> an 80% prediction interval
+  min_train_days: 756          # ~3 trading years before the first test window
+  test_days: 126               # ~6 months per test window
+  reports_dir: "reports"
