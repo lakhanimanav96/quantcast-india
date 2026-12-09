@@ -9,3 +9,7 @@ data:
     - HDFCBANK.NS
     - INFY.NS
     - ICICIBANK.NS
+
+features:
+  horizon: 5               # forecast the log-return over the next 5 trading days
+  processed_dir: "data/processed"
