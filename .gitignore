@@ -11,3 +11,5 @@ models/*.pt
 models/*.pkl
 .pytest_cache/
 *.egg-info/
+data/external/
+reports/news_audit_*.csv

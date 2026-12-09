@@ -56,6 +56,10 @@ def make_features(df: pd.DataFrame) -> pd.DataFrame:
     f["vol_5d"] = ret1.rolling(5).std()
     f["vol_20d"] = ret1.rolling(20).std()
     f["vol_ratio"] = f["vol_5d"] / f["vol_20d"]
+    # Longer-run volatility: lets a model blend short-term and long-run risk levels
+    f["vol_60d"] = ret1.rolling(60).std()
+    f["vol_252d"] = ret1.rolling(252).std()
+    f["vol_ratio_long"] = f["vol_20d"] / f["vol_252d"]
 
     # RSI scaled to 0-1
     f["rsi_14"] = rsi(close) / 100

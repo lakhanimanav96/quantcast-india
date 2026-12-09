@@ -9,6 +9,7 @@ import logging
 import pandas as pd
 
 from quantcast.config import PROJECT_ROOT, load_config
+from quantcast.evaluation.io import save_preds
 from quantcast.evaluation.metrics import score_predictions
 from quantcast.evaluation.walkforward import make_folds, run_walk_forward
 from quantcast.features.build import TARGET_COL
@@ -37,7 +38,7 @@ def main() -> None:
     reports.mkdir(exist_ok=True)
     for name, factory in models.items():
         preds = run_walk_forward(panel, factory, feature_cols, folds, quantiles)
-        preds.to_parquet(PROJECT_ROOT / cfg["features"]["processed_dir"] / f"preds_{name}.parquet")
+        save_preds(preds, name)
         rows.append({"model": name, **score_predictions(preds, quantiles)})
 
     table = pd.DataFrame(rows).set_index("model")
