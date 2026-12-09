@@ -13,3 +13,5 @@ models/*.pkl
 *.egg-info/
 data/external/
 reports/news_audit_*.csv
+data/external/
+reports/news_audit_*.csv
