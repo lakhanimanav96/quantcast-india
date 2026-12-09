@@ -1,0 +1,11 @@
+data:
+  start_date: "2012-01-01"
+  raw_dir: "data/raw"
+  overlap_days: 5          # re-fetch last N days on each update to fix late revisions
+  # Small set for fast development. Use --all to ingest the full NIFTY 50.
+  dev_tickers:
+    - RELIANCE.NS
+    - TCS.NS
+    - HDFCBANK.NS
+    - INFY.NS
+    - ICICIBANK.NS
