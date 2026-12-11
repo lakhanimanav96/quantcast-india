@@ -1,0 +1,48 @@
+{
+  "version": "0.1.0",
+  "model": "xgb_vol_scaled",
+  "vol_scaled": true,
+  "horizon": 5,
+  "quantiles": [
+    0.1,
+    0.5,
+    0.9
+  ],
+  "feature_cols": [
+    "ret_1d",
+    "ret_5d",
+    "ret_10d",
+    "ret_20d",
+    "vol_5d",
+    "vol_20d",
+    "vol_ratio",
+    "vol_60d",
+    "vol_252d",
+    "vol_ratio_long",
+    "rsi_14",
+    "macd_hist",
+    "bb_pctb",
+    "bb_width",
+    "close_sma20",
+    "close_sma50",
+    "hl_range",
+    "vol_z20"
+  ],
+  "trained_rows": 159828,
+  "trained_through": "2026-12-02",
+  "price_data_through": "2026-12-09",
+  "n_tickers": 49,
+  "created": "2026-12-11T05:17:46+00:00",
+  "reports": [
+    "model_comparison.csv",
+    "significance.csv",
+    "backtest_summary.csv",
+    "backtest_equity.csv",
+    "xgb_feature_importance.csv"
+  ],
+  "walk_forward": {
+    "skill_vs_hist": 0.017803989180004032,
+    "coverage": 0.8093711880217178,
+    "n_predictions": 125427
+  }
+}
