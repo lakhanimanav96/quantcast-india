@@ -5,9 +5,9 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **Live demo:** [dashboard](https://lakhanimanav96.github.io/quantcast-india/) · [API docs](https://quantcast-india-api.onrender.com/docs)  
-*The API runs on a free tier that sleeps when idle, so the first request can take about a minute.*
+_The API runs on a free tier that sleeps when idle, so the first request can take about a minute._
 
-**Probabilistic forecasting of NIFTY 50 stock returns.** Instead of predicting a single price, the system forecasts a *range*: the 10th, 50th and 90th percentile of each stock's next-5-day return. It compares baselines, XGBoost and an LSTM under strict walk-forward validation, and tests whether any improvement is statistically real.
+**Probabilistic forecasting of NIFTY 50 stock returns.** Instead of predicting a single price, the system forecasts a _range_: the 10th, 50th and 90th percentile of each stock's next-5-day return. It compares baselines, XGBoost and an LSTM under strict walk-forward validation, and tests whether any improvement is statistically real.
 
 > **Status:** research pipeline, strategy backtest, API, dashboard and cloud deployment are live. Optional extensions (conformal calibration, sentiment pilot) are on the [roadmap](#roadmap).
 
@@ -20,27 +20,28 @@
 
 Evaluated on **125,427 out-of-sample predictions** across 22 walk-forward test windows (~6 months each), 49 NIFTY 50 constituents (one listed ticker returned no usable data from Yahoo Finance), daily data from 2012.
 
-| Model | Pinball loss ↓ | Skill vs historical | 80% band coverage | Folds won vs historical | DM t-stat |
-|---|---|---|---|---|---|
-| Historical quantiles (baseline) | 0.01001 | – | 82.3% | – | – |
-| Volatility-scaled quantiles (baseline) | 0.00999 | +0.18% | 80.2% | 10 / 22 | 0.49 (n.s.) |
-| **XGBoost (raw target)** | **0.00983** | **+1.81%** | 81.3% | 21 / 22 | 9.18 |
-| XGBoost (vol-scaled target) | 0.00983 | +1.78% | 80.9% | 19 / 22 | 6.64 |
-| LSTM | 0.00983 | +1.79% | 80.7% | 20 / 22 | 5.62 |
+| Model                                  | Pinball loss ↓ | Skill vs historical | 80% band coverage | Folds won vs historical | DM t-stat   |
+| -------------------------------------- | -------------- | ------------------- | ----------------- | ----------------------- | ----------- |
+| Historical quantiles (baseline)        | 0.01001        | –                   | 82.3%             | –                       | –           |
+| Volatility-scaled quantiles (baseline) | 0.00999        | +0.18%              | 80.2%             | 10 / 22                 | 0.49 (n.s.) |
+| **XGBoost (raw target)**               | **0.00983**    | **+1.81%**          | 81.3%             | 21 / 22                 | 9.18        |
+| XGBoost (vol-scaled target)            | 0.00983        | +1.78%              | 80.9%             | 19 / 22                 | 6.64        |
+| LSTM                                   | 0.00983        | +1.79%              | 80.7%             | 20 / 22                 | 5.62        |
 
 1. **Gradient boosting and an LSTM both beat strong baselines** by about 1.8% in pinball loss, consistently across market regimes (19-21 of 22 folds, HAC-corrected Diebold-Mariano test).
 2. **The LSTM adds nothing over XGBoost.** The difference is 0.01% (p = 0.93). The simpler model wins on speed and interpretability.
 3. **Calibration is the real benefit.** Coverage of the nominal 80% band, by volatility regime (`scripts/diagnose_coverage.py`):
 
-   | Model | Calm | Medium | Volatile |
-   |---|---|---|---|
-   | Historical (fixed width) | 89.4% | 83.5% | 74.0% |
-   | Volatility-scaled baseline | 72.4% | 80.7% | 87.4% |
-   | XGBoost | 78.9% | 81.0% | 83.0% |
-   | LSTM | 79.8% | 81.2% | 81.2% |
+   | Model                      | Calm  | Medium | Volatile |
+   | -------------------------- | ----- | ------ | -------- |
+   | Historical (fixed width)   | 89.4% | 83.5%  | 74.0%    |
+   | Volatility-scaled baseline | 72.4% | 80.7%  | 87.4%    |
+   | XGBoost                    | 78.9% | 81.0%  | 83.0%    |
+   | LSTM                       | 79.8% | 81.2%  | 81.2%    |
 
    A fixed band is too wide in calm markets and too narrow in volatile ones. The volatility-scaled rule overcorrects in the opposite direction. The trained models learn how much to trust volatility and stay close to 80% in every regime, with the LSTM the most uniform. Volatility clustering is present but modest (Spearman correlation 0.18 between recent volatility and the next 5-day move).
-4. **No model predicts direction.** Directional accuracy is about 53%, below the 53.8% you get by always guessing "up". The models' value is in the *uncertainty*, not in calling the market.
+
+4. **No model predicts direction.** Directional accuracy is about 53%, below the 53.8% you get by always guessing "up". The models' value is in the _uncertainty_, not in calling the market.
 
 Full tables: [`reports/model_comparison.csv`](reports/model_comparison.csv), [`reports/significance.csv`](reports/significance.csv).
 
@@ -48,13 +49,13 @@ Full tables: [`reports/model_comparison.csv`](reports/model_comparison.csv), [`r
 
 Because no model predicts direction, the forecast bands are used for **risk management**: hold an equal-weight basket and shrink each stock's weight when its predicted band is wider than usual (`weight = (1/N) * min(1, typical_risk / predicted_risk)`, where "typical" is the expanding median of past predicted risk). No leverage, 5-day rebalancing, 0.05% round-trip cost, averaged over 5 start phases.
 
-| Strategy | Return/yr | Vol/yr | Sharpe | Max drawdown | Avg exposure |
-|---|---|---|---|---|---|
-| Equal weight (benchmark) | 21.9% | 16.4% | 1.295 | -34.3% | 100% |
-| Sized by vol-scaled baseline (plain vol targeting) | 17.6% | 12.9% | 1.325 | -23.6% | 87% |
-| Sized by XGBoost (raw) | 19.2% | 14.4% | 1.299 | -28.6% | 94% |
-| Sized by XGBoost (vol-scaled) | 18.1% | 13.6% | 1.296 | -26.2% | 91% |
-| Sized by LSTM | 18.5% | 13.8% | 1.305 | -26.0% | 92% |
+| Strategy                                           | Return/yr | Vol/yr | Sharpe | Max drawdown | Avg exposure |
+| -------------------------------------------------- | --------- | ------ | ------ | ------------ | ------------ |
+| Equal weight (benchmark)                           | 21.9%     | 16.4%  | 1.295  | -34.3%       | 100%         |
+| Sized by vol-scaled baseline (plain vol targeting) | 17.6%     | 12.9%  | 1.325  | -23.6%       | 87%          |
+| Sized by XGBoost (raw)                             | 19.2%     | 14.4%  | 1.299  | -28.6%       | 94%          |
+| Sized by XGBoost (vol-scaled)                      | 18.1%     | 13.6%  | 1.296  | -26.2%       | 91%          |
+| Sized by LSTM                                      | 18.5%     | 13.8%  | 1.305  | -26.0%       | 92%          |
 
 - Risk-aware sizing cut volatility by 12-21% and the worst drawdown by 6-11 points, at the cost of 2.7-4.3 points of annual return.
 - **Sharpe ratios are statistically indistinguishable** (all 95% block-bootstrap intervals for the difference include 0).
@@ -68,7 +69,7 @@ Details: [`reports/backtest_summary.csv`](reports/backtest_summary.csv).
 
 - **Probabilistic output** with quantile (pinball) loss, scored on interval coverage and calibration, not just point error.
 - **Leakage-safe by construction:** a unit test proves that changing future prices never changes past features. Walk-forward validation uses a **purge gap** because 5-day targets overlap.
-- **Honest evaluation:** every model is scored on *identical* rows, compared against strong baselines, and tested with a **HAC-corrected Diebold-Mariano test** plus per-fold win counts.
+- **Honest evaluation:** every model is scored on _identical_ rows, compared against strong baselines, and tested with a **HAC-corrected Diebold-Mariano test** plus per-fold win counts.
 - **Reproducibility guard:** each prediction file carries a fingerprint of the data and fold settings, and the comparison refuses to mix stale results.
 - **Data audited before use:** the news-sentiment idea was checked against the available datasets first (see [Limitations](#limitations)).
 
@@ -121,15 +122,15 @@ python -m quantcast.evaluation.explain_xgb            # SHAP feature importance
 
 ## Method
 
-| Stage | Choice | Why |
-|---|---|---|
-| Target | 5-day forward **log-return** | Roughly stationary and additive over time; avoids "predicting price by copying yesterday" |
-| Features (18) | Momentum, volatility (5/20/60/252d), RSI, MACD, Bollinger, trend, volume z-score | All scale-free, so one model trains on all stocks |
-| Validation | Expanding-window **walk-forward**, 756-day minimum training, 126-day test windows, **5-day purge gap** | Always trains on the past, tests on the future; the gap stops overlapping labels leaking |
-| Loss / metrics | **Pinball loss**, interval coverage, directional accuracy | Quantile-proper scoring; coverage checks that uncertainty is honest |
-| XGBoost | Depth 3, `min_child_weight=50`, 300 trees, `reg:quantileerror` | Shallow and regularised because returns are extremely noisy |
-| LSTM | 40-day window, 32 hidden units, early stopping on a purged validation block | Standard sequence baseline for deep learning |
-| Statistics | Daily loss differences, Newey-West variance (lag 10) | Same-day stocks are correlated and 5-day targets overlap |
+| Stage          | Choice                                                                                                 | Why                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Target         | 5-day forward **log-return**                                                                           | Roughly stationary and additive over time; avoids "predicting price by copying yesterday" |
+| Features (18)  | Momentum, volatility (5/20/60/252d), RSI, MACD, Bollinger, trend, volume z-score                       | All scale-free, so one model trains on all stocks                                         |
+| Validation     | Expanding-window **walk-forward**, 756-day minimum training, 126-day test windows, **5-day purge gap** | Always trains on the past, tests on the future; the gap stops overlapping labels leaking  |
+| Loss / metrics | **Pinball loss**, interval coverage, directional accuracy                                              | Quantile-proper scoring; coverage checks that uncertainty is honest                       |
+| XGBoost        | Depth 3, `min_child_weight=50`, 300 trees, `reg:quantileerror`                                         | Shallow and regularised because returns are extremely noisy                               |
+| LSTM           | 40-day window, 32 hidden units, early stopping on a purged validation block                            | Standard sequence baseline for deep learning                                              |
+| Statistics     | Daily loss differences, Newey-West variance (lag 10)                                                   | Same-day stocks are correlated and 5-day targets overlap                                  |
 
 ## Testing
 
@@ -212,4 +213,4 @@ This project is for education and research. It is **not financial advice**, and 
 
 ## Author
 
-<Your Name> · [LinkedIn](https://www.linkedin.com/in/<your-handle>) · [GitHub](https://github.com/lakhanimanav96)
+<Manav Lakhani> · [LinkedIn](https://www.linkedin.com/in/manav-lakhani/) · [GitHub](https://github.com/lakhanimanav96)
