@@ -11,6 +11,11 @@
 
 > **Status:** research pipeline, strategy backtest, API, dashboard and cloud deployment are live. Optional extensions (conformal calibration, sentiment pilot) are on the [roadmap](#roadmap).
 
+<!-- After adding your screenshots, uncomment these lines (images go in docs/img/):
+![Dashboard: forecast range for one stock](docs/img/dashboard.png)
+![Backtest and drivers](docs/img/dashboard-backtest.png)
+-->
+
 ## Key findings
 
 Evaluated on **125,427 out-of-sample predictions** across 22 walk-forward test windows (~6 months each), 49 NIFTY 50 constituents (one listed ticker returned no usable data from Yahoo Finance), daily data from 2012.
@@ -126,6 +131,37 @@ python -m quantcast.evaluation.explain_xgb            # SHAP feature importance
 | LSTM | 40-day window, 32 hidden units, early stopping on a purged validation block | Standard sequence baseline for deep learning |
 | Statistics | Daily loss differences, Newey-West variance (lag 10) | Same-day stocks are correlated and 5-day targets overlap |
 
+## Testing
+
+57 automated tests run on every push (see the CI badge). They check the properties that make the results trustworthy, not just that functions run:
+
+- **No look-ahead:** changing future prices never changes past features or sequence windows
+- **Correct labels and validation:** forward-return target, walk-forward folds that never overlap and respect the purge gap
+- **Metrics and statistics:** pinball loss and coverage on known values, HAC Diebold-Mariano behaviour, bootstrap intervals
+- **Models learn real signal:** XGBoost and LSTM beat a baseline on synthetic data with a planted signal and stay calibrated
+- **Reproducibility guards:** stale prediction files are detected and refused
+- **Serving:** the API reproduces the research pipeline's forecast exactly, explanations add up, errors are clean
+
+```bash
+pytest                                                    # unit tests, no data download needed
+python scripts/smoke_test.py https://quantcast-india-api.onrender.com   # live check of every endpoint and ticker
+```
+
+## Reproducing and retraining
+
+```bash
+python -m quantcast.data.ingest --all                 # 1. prices (about 14 years, 49 stocks)
+python -m quantcast.features.build                    # 2. features -> data/processed/panel.parquet
+python -m quantcast.evaluation.compare                # 3. baselines + XGBoost (walk-forward)
+python -m quantcast.evaluation.run_dl --model lstm    # 4. LSTM (the slowest step)
+python -m quantcast.evaluation.summary                # 5. aligned comparison table
+python -m quantcast.evaluation.significance           # 6. fold wins + Diebold-Mariano
+python -m quantcast.evaluation.backtest               # 7. risk-aware sizing backtest
+python -m quantcast.serving.build_artifacts           # 8. final model + snapshot -> artifacts/
+```
+
+Commit `artifacts/` and `reports/`; pushing redeploys the API. Rebuild features and re-run steps 3-4 whenever the data or settings change: prediction files carry a fingerprint, and the comparison refuses to mix stale ones. The daily GitHub Action only refreshes prices; **retraining is manual** (monthly is plenty): re-run steps 1-2 and 8.
+
 ## Repository structure
 
 ```
@@ -160,6 +196,7 @@ docs/interview_notes.md    plain-language Q&A on every design decision
 - [x] Aligned comparison, significance tests, SHAP
 - [x] Strategy backtest with transaction costs and Sharpe ratio
 - [ ] Conformal calibration of prediction intervals
+- [ ] Point-in-time NIFTY 50 membership (removes survivorship bias; needs historical index-change data)
 - [ ] FinBERT sentiment pilot and live headline sentiment
 - [x] FastAPI backend and HTML/JS dashboard
 - [x] Docker, CI/CD and cloud deployment (Render + GitHub Pages, daily price refresh)
