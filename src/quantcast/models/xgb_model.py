@@ -54,6 +54,17 @@ class XGBQuantile(QuantileModel):
     def _predict(self, X: pd.DataFrame) -> np.ndarray:
         return self.model_.predict(X) * self._scale(X)
 
+    def save(self, path) -> None:
+        """Persist the trained booster (XGBoost's portable JSON format)."""
+        self.model_.save_model(str(path))
+
+    @classmethod
+    def load(cls, path, horizon: int, quantiles, vol_scaled: bool) -> "XGBQuantile":
+        m = cls(horizon, quantiles, vol_scaled=vol_scaled)
+        m.model_ = xgb.XGBRegressor()
+        m.model_.load_model(str(path))
+        return m
+
     def shap_values(self, X: pd.DataFrame, quantile: float = 0.5) -> pd.DataFrame:
         """Exact TreeSHAP values from XGBoost itself (no extra 'shap' package).
         Each row: how much every feature pushed this prediction up/down vs the

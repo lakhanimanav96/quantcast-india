@@ -1,0 +1,38 @@
+name: Daily price refresh
+
+on:
+  schedule:
+    - cron: "30 11 * * 1-5"      # 17:00 IST on weekdays, after the NSE close
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements-api.txt yfinance
+          pip install -e .
+
+      - name: Download recent prices (3 years is enough for the 252-day features)
+        run: python -m quantcast.data.ingest --all --start "$(date -d '3 years ago' +%F)"
+
+      - name: Refresh price snapshot (model is NOT retrained)
+        run: python -m quantcast.serving.build_artifacts --prices-only
+
+      - name: Commit if changed (this triggers a redeploy on Render)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add artifacts
+          git diff --cached --quiet || (git commit -m "chore: refresh price snapshot $(date -u +%F)" && git push)

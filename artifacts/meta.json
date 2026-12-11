@@ -32,7 +32,7 @@
   "trained_through": "2026-12-02",
   "price_data_through": "2026-12-09",
   "n_tickers": 49,
-  "created": "2026-12-11T05:17:46+00:00",
+  "created": "2026-12-11T05:22:53+00:00",
   "reports": [
     "model_comparison.csv",
     "significance.csv",

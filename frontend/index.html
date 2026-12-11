@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantCast India</title>
+<style>
+:root{--bg:#fff;--fg:#1a1d23;--mut:#667085;--card:#f5f6f8;--line:#d9dce2;--acc:#2563eb;--up:#16a34a;--dn:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--fg:#e8eaee;--mut:#98a0ad;--card:#181b22;--line:#2a2f3a;--acc:#60a5fa;--up:#4ade80;--dn:#f87171}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px}h1{margin:0;font-size:1.5rem}h2{font-size:1.1rem;margin:0 0 8px}
+.sub,.note{color:var(--mut);font-size:.85rem}.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.k{color:var(--mut);font-size:.78rem}.v{font-size:1.25rem;font-weight:600}
+select{padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:1rem}
+.chart{position:relative;height:300px}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}tr.pick{cursor:pointer}tr.pick:hover{background:var(--line)}
+#err{display:none;background:#fee2e2;color:#7f1d1d;padding:10px;border-radius:8px;margin:12px 0}
+.up{color:var(--up)}.dn{color:var(--dn)}li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>QuantCast India</h1>
+  <div class="sub">Probabilistic 5-day return forecasts for NIFTY 50 stocks. Educational research project, not investment advice.</div>
+  <div id="err"></div>
+
+  <div class="row"><label for="sel"><b>Stock</b></label><select id="sel"></select><span class="note" id="asof"></span></div>
+
+  <div class="card"><div class="grid">
+    <div><div class="k">Last close</div><div class="v" id="close">-</div></div>
+    <div><div class="k">Likely range, next 5 days (80%)</div><div class="v" id="range">-</div></div>
+    <div><div class="k">Range as % move</div><div class="v" id="prange">-</div></div>
+    <div><div class="k">Predicted risk (5-day, 1 s.d.)</div><div class="v" id="risk">-</div></div>
+    <div><div class="k">Risk vs this stock's usual</div><div class="v" id="regime">-</div></div>
+  </div>
+  <p class="note">The model forecasts a range, not a direction: across our tests no model beat "always guess up" at calling direction. Roughly 8 in 10 outcomes should land inside the range.</p></div>
+
+  <div class="card"><h2>Price history and forecast range</h2><div class="chart"><canvas id="fan"></canvas></div></div>
+  <div class="card"><h2>How the bands performed (out-of-sample)</h2>
+    <div class="note" id="cov"></div><div class="chart"><canvas id="bands"></canvas></div></div>
+  <div class="card"><h2>Why this forecast? (top drivers of the median)</h2>
+    <div class="chart"><canvas id="why"></canvas></div><p class="note" id="whynote"></p></div>
+
+  <div class="card"><h2>All stocks (click a row)</h2><div class="scroll"><table id="all"></table></div></div>
+
+  <div class="card" id="btcard"><h2>Strategy backtest: risk-aware position sizing</h2>
+    <div class="note">Equal-weight stocks, exposure cut when predicted risk is high, 5-day rebalancing, 0.05% round-trip cost (excludes taxes and slippage).</div>
+    <div class="chart"><canvas id="bt"></canvas></div><div class="scroll"><table id="bttab"></table></div></div>
+
+  <div class="card"><h2>What we found</h2><ul>
+    <li>XGBoost and an LSTM both beat strong baselines by about 1.8% in pinball loss, consistently across test windows.</li>
+    <li>The two models are statistically tied, so the simpler XGBoost model is served here.</li>
+    <li>Fixed-width bands are too wide in calm markets and too narrow in volatile ones; the trained models stay close to 80% coverage in every regime.</li>
+    <li>No model predicts direction better than always guessing "up". The value is in calibrated uncertainty.</li>
+  </ul></div>
+</main>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const API = new URLSearchParams(location.search).get("api") || window.QUANTCAST_API || "http://localhost:8000";
+const $ = id => document.getElementById(id);
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const inr = x => "₹" + x.toLocaleString("en-IN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const col = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const charts = {};
+const draw = (id, cfg) => { if (charts[id]) charts[id].destroy(); charts[id] = new Chart($(id), cfg); };
+const fail = m => { $("err").style.display = "block"; $("err").textContent = m; };
+
+async function get(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || "HTTP " + r.status); }
+  return r.json();
+}
+
+async function load(t) {
+  try {
+    $("err").style.display = "none";
+    const f = await get("/forecast/" + encodeURIComponent(t));
+    const q = f.return_quantiles, p = f.price_quantiles;
+    $("asof").textContent = "Data as of " + f.as_of;
+    $("close").textContent = inr(f.last_close);
+    $("range").textContent = inr(p.q10) + " to " + inr(p.q90);
+    $("prange").textContent = pct(q.q10) + " to " + pct(q.q90);
+    $("risk").textContent = pct(f.predicted_risk);
+    const r = f.risk_vs_typical;
+    $("regime").textContent = r == null ? "n/a" : r.toFixed(2) + "x (" + (r > 1.2 ? "elevated" : r < 0.8 ? "calm" : "normal") + ")";
+
+    // price history + forward fan
+    const H = f.history, n = H.length, lab = H.map(h => h.date).concat(["+" + f.horizon_days + "d"]);
+    const fwd = v => Array(n - 1).fill(null).concat([H[n - 1].close, v]);
+    draw("fan", {type: "line", data: {labels: lab, datasets: [
+      {label: "Close", data: H.map(h => h.close).concat([null]), borderColor: col("--acc"), pointRadius: 0, borderWidth: 2},
+      {label: "90th pct", data: fwd(p.q90), borderColor: col("--up"), borderDash: [5, 4], pointRadius: 3},
+      {label: "Median", data: fwd(p.q50), borderColor: col("--mut"), borderDash: [2, 3], pointRadius: 3},
+      {label: "10th pct", data: fwd(p.q10), borderColor: col("--dn"), borderDash: [5, 4], pointRadius: 3}]},
+      options: {maintainAspectRatio: false, interaction: {mode: "index", intersect: false}, scales: {x: {ticks: {maxTicksLimit: 8}}}}});
+
+    // past out-of-sample bands vs what happened
+    const B = f.band_history;
+    if (B.length) {
+      const inside = B.filter(b => b.realized >= b.q10 && b.realized <= b.q90).length;
+      $("cov").textContent = "The actual 5-day return landed inside the band " + inside + " of " + B.length + " times (target: about 80%). Small samples vary a lot.";
+      draw("bands", {type: "line", data: {labels: B.map(b => b.date), datasets: [
+        {label: "90th pct", data: B.map(b => b.q90 * 100), borderColor: col("--up"), pointRadius: 0, fill: false},
+        {label: "10th pct", data: B.map(b => b.q10 * 100), borderColor: col("--dn"), pointRadius: 0, fill: "-1", backgroundColor: col("--line") + "99"},
+        {label: "Actual 5-day return", data: B.map(b => b.realized * 100), showLine: false, pointRadius: 3, borderColor: col("--fg"), backgroundColor: col("--fg")}]},
+        options: {maintainAspectRatio: false, scales: {y: {title: {display: true, text: "5-day return, %"}}, x: {ticks: {maxTicksLimit: 8}}}}});
+    } else { $("cov").textContent = "No out-of-sample history in this deployment."; if (charts.bands) charts.bands.destroy(); }
+
+    // explanation
+    const e = await get("/explain/" + encodeURIComponent(t));
+    draw("why", {type: "bar", data: {labels: e.features.map(x => x.feature + " = " + x.value.toFixed(3)),
+      datasets: [{label: "Effect on median 5-day log-return, %", data: e.features.map(x => x.contribution * 100),
+      backgroundColor: e.features.map(x => x.contribution > 0 ? col("--up") : col("--dn"))}]},
+      options: {indexAxis: "y", maintainAspectRatio: false, plugins: {legend: {display: false}}}});
+    $("whynote").textContent = e.note;
+  } catch (err) { fail("Could not load " + t + ": " + err.message); }
+}
+
+async function init() {
+  $("asof").textContent = "Connecting to the API (a free server can take about a minute to wake up)...";
+  try {
+    const rows = (await get("/tickers")).forecasts;
+    $("sel").innerHTML = rows.map(r => `<option value="${r.ticker}">${r.ticker}</option>`).join("");
+    const tb = $("all");
+    tb.innerHTML = "<tr><th>Ticker</th><th>Last close</th><th>10th pct</th><th>Median</th><th>90th pct</th><th>Risk</th></tr>";
+    rows.sort((a, b) => b.predicted_risk - a.predicted_risk).forEach(r => {
+      const tr = tb.insertRow(); tr.className = "pick";
+      [r.ticker, inr(r.last_close), pct(r.q10), pct(r.q50), pct(r.q90), pct(r.predicted_risk)].forEach(v => tr.insertCell().textContent = v);
+      tr.onclick = () => { $("sel").value = r.ticker; load(r.ticker); window.scrollTo({top: 0, behavior: "smooth"}); };
+    });
+    $("sel").onchange = () => load($("sel").value);
+    load($("sel").value);
+  } catch (err) { fail("Cannot reach the API at " + API + " (" + err.message + "). Start it, or add ?api=https://your-api-url to this page's address."); }
+
+  try {
+    const b = await get("/backtest"), pal = [col("--mut"), "#2563eb", "#d97706", "#16a34a", "#9333ea"];
+    draw("bt", {type: "line", data: {labels: b.equity.dates, datasets: Object.entries(b.equity.series).map(([k, v], i) => (
+      {label: k, data: v, borderColor: pal[i % pal.length], pointRadius: 0, borderWidth: i ? 1.5 : 2.5, borderDash: i ? [] : [6, 3]}))},
+      options: {maintainAspectRatio: false, scales: {x: {ticks: {maxTicksLimit: 8}}}, plugins: {title: {display: true, text: "Growth of 1 unit"}}}});
+    const t = $("bttab"), cols = ["ann_return", "ann_vol", "sharpe", "max_drawdown", "avg_exposure"];
+    t.innerHTML = "<tr><th>Strategy</th><th>Return/yr</th><th>Vol/yr</th><th>Sharpe</th><th>Max drawdown</th><th>Exposure</th></tr>";
+    b.summary.forEach(r => { const tr = t.insertRow(); tr.insertCell().textContent = r.index ?? r.label ?? r.model;
+      cols.forEach(c => tr.insertCell().textContent = c === "sharpe" ? Number(r[c]).toFixed(2) : pct(r[c])); });
+  } catch (err) { $("btcard").style.display = "none"; }
+}
+init();
+</script>
+</body>
+</html>

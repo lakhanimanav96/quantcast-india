@@ -15,3 +15,5 @@ data/external/
 reports/news_audit_*.csv
 data/external/
 reports/news_audit_*.csv
+!reports/*.csv
+!artifacts/*.csv

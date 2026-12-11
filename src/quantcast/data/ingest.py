@@ -161,13 +161,13 @@ def update_ticker(
     return report
 
 
-def run(tickers: list[str], full_refresh: bool = False) -> pd.DataFrame:
+def run(tickers: list[str], full_refresh: bool = False, start: str | None = None) -> pd.DataFrame:
     cfg = load_config()["data"]
     raw_dir = PROJECT_ROOT / cfg["raw_dir"]
     rows = []
     for t in tickers:
         report = update_ticker(
-            t, raw_dir, cfg["start_date"], cfg["overlap_days"], full_refresh
+            t, raw_dir, start or cfg["start_date"], cfg["overlap_days"], full_refresh
         )
         status = "OK" if report.ok else "ISSUES"
         log.info("%-16s %-6s rows=%-5d %s", t, status, report.n_rows, report.issues or "")
@@ -183,6 +183,7 @@ def main() -> None:
     parser.add_argument("--all", action="store_true", help="all NIFTY 50 tickers")
     parser.add_argument("--tickers", nargs="+", help="explicit ticker list")
     parser.add_argument("--full-refresh", action="store_true")
+    parser.add_argument("--start", help="override start date, e.g. 2023-01-01")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -194,7 +195,7 @@ def main() -> None:
     else:
         tickers = load_config()["data"]["dev_tickers"]
 
-    summary = run(tickers, full_refresh=args.full_refresh)
+    summary = run(tickers, full_refresh=args.full_refresh, start=args.start)
     print("\n" + summary.to_string(index=False))
 
 
