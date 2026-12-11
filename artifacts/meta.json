@@ -30,7 +30,7 @@
   ],
   "trained_rows": 159828,
   "trained_through": "2026-12-02",
-  "price_data_through": "2026-12-09",
+  "price_data_through": "2026-12-11",
   "n_tickers": 49,
   "created": "2026-12-11T05:22:53+00:00",
   "reports": [
@@ -44,5 +44,6 @@
     "skill_vs_hist": 0.017803989180004032,
     "coverage": 0.8093711880217178,
     "n_predictions": 125427
-  }
+  },
+  "refreshed": "2026-12-11T10:27:42+00:00"
 }
